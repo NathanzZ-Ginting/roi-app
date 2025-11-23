@@ -5,79 +5,114 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Analisis Intensitas Cahaya — Tailwind + JS</title>
 
+  <!-- Google Fonts for modern typography -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <!-- Tailwind CDN (quick prototype) -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Chart.js for plotting -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Heroicons for icons -->
+  <script src="https://unpkg.com/heroicons@2.0.18/24/outline/index.js" type="module"></script>
 
   <meta name="description" content="Analisis intensitas cahaya dari gambar — Tailwind + vanilla JS" />
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#111827">
   <style>
-    /* small helpers to keep canvas responsive */
-    #previewImage { max-height: 420px; object-fit: contain; }
-    .card { background: white; border-radius: .5rem; box-shadow: 0 6px 18px rgba(0,0,0,0.08);}
-    .dark .card { background: #1f2937; box-shadow: 0 6px 18px rgba(0,0,0,0.3); }
+    /* Modern font and subtle background gradient */
+    body { font-family: 'Inter', sans-serif; background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%); }
+    .dark body { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); }
+    /* Enhanced card styling with modern shadows and borders */
+    .card { background: rgba(255,255,255,0.9); border-radius: 1rem; box-shadow: 0 10px 25px rgba(0,0,0,0.1), 0 4px 10px rgba(0,0,0,0.05); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.2); transition: transform 0.2s ease, box-shadow 0.2s ease; }
+    .card:hover { transform: translateY(-2px); box-shadow: 0 15px 35px rgba(0,0,0,0.15), 0 6px 15px rgba(0,0,0,0.1); }
+    .dark .card { background: rgba(31,41,55,0.9); border: 1px solid rgba(75,85,99,0.3); box-shadow: 0 10px 25px rgba(0,0,0,0.3), 0 4px 10px rgba(0,0,0,0.2); }
+    /* Button gradients and animations */
+    .btn-primary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); transition: all 0.3s ease; }
+    .btn-primary:hover { background: linear-gradient(135deg, #5a67d8 0%, #6b46c1 100%); transform: scale(1.05); }
+    .btn-secondary { background: linear-gradient(135deg, #48bb78 0%, #38a169 100%); }
+    .btn-secondary:hover { background: linear-gradient(135deg, #38a169 0%, #2f855a 100%); transform: scale(1.05); }
+    .btn-warning { background: linear-gradient(135deg, #f6ad55 0%, #ed8936 100%); }
+    .btn-warning:hover { background: linear-gradient(135deg, #ed8936 0%, #dd6b20 100%); transform: scale(1.05); }
+    .btn-gray { background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e0 100%); color: #4a5568; }
+    .btn-gray:hover { background: linear-gradient(135deg, #cbd5e0 0%, #a0aec0 100%); transform: scale(1.05); }
+    .btn-purple { background: linear-gradient(135deg, #9f7aea 0%, #805ad5 100%); }
+    .btn-purple:hover { background: linear-gradient(135deg, #805ad5 0%, #6b46c1 100%); transform: scale(1.05); }
+    /* Canvas responsiveness */
+    #previewImage { max-height: 420px; object-fit: contain; border-radius: 0.5rem; }
   </style>
 </head>
 <body class="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200 min-h-screen flex items-start justify-center py-12">
-  <div class="w-full max-w-5xl px-4">
-    <div class="text-center mb-8">
-      <h1 class="text-2xl font-bold">Aplikasi Analisis Intensitas Cahaya</h1>
-      <p class="text-sm text-gray-500 mt-1">Analisis gambar dan plot intensitas</p>
+  <div class="w-full max-w-6xl px-6">
+    <div class="text-center mb-10">
+      <h1 class="text-3xl font-bold text-gray-900 dark:text-white mb-2 flex items-center justify-center gap-2">
+        <svg class="w-8 h-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+        </svg>
+        Aplikasi Analisis Intensitas Cahaya
+      </h1>
+      <p class="text-lg text-gray-600 dark:text-gray-400">Analisis gambar dan plot intensitas dengan presisi tinggi</p>
     </div>
 
-    <div class="grid grid-cols-12 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
       <!-- left: preview -->
-      <div class="col-span-12 lg:col-span-8 card p-4">
-        <div class="flex items-center justify-between mb-3">
-          <div class="flex items-center gap-3">
-            <label class="bg-indigo-600 text-white px-4 py-2 rounded cursor-pointer hover:opacity-95">
+      <div class="lg:col-span-8 card p-6">
+        <div class="flex flex-wrap items-center justify-between mb-4 gap-4">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="btn-primary text-white px-5 py-3 rounded-lg cursor-pointer font-medium shadow-lg">
+              <svg class="w-5 h-5 inline mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+              </svg>
               Upload Gambar
               <input id="fileInput" type="file" accept="image/*" class="hidden">
             </label>
 
-            <button id="btnAnalyze" class="bg-green-500 text-white px-4 py-2 rounded hover:opacity-95">Analisis Gambar</button>
-            <button id="btnCSV" class="bg-yellow-500 text-white px-4 py-2 rounded hover:opacity-95">Download Grafik</button>
-            <button id="btnReset" class="bg-gray-200 text-gray-800 px-4 py-2 rounded">Reset</button>
-            <select id="themeSelect" class="bg-purple-500 text-white px-4 py-2 rounded hover:opacity-95">
+            <button id="btnAnalyze" class="btn-secondary text-white px-5 py-3 rounded-lg font-medium shadow-lg">Analisis Gambar</button>
+            <button id="btnCSV" class="btn-warning text-white px-5 py-3 rounded-lg font-medium shadow-lg">Download Grafik</button>
+            <button id="btnReset" class="btn-gray px-5 py-3 rounded-lg font-medium shadow-lg">Reset</button>
+            <select id="themeSelect" class="btn-purple text-white px-5 py-3 rounded-lg font-medium shadow-lg">
               <option value="light">Mode Terang</option>
               <option value="dark">Mode Gelap</option>
             </select>
           </div>
-
-          
         </div>
 
-        <div class="border rounded p-2 flex items-center justify-center" style="height:440px;">
+        <div class="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-xl p-4 flex items-center justify-center" style="height:460px;">
           <!-- image preview (default sample image path included) -->
-          <img id="previewImage" src="/mnt/data/a.png" alt="preview" class="max-w-full max-h-full">
+          <img id="previewImage" src="/mnt/data/a.png" alt="preview" class="max-w-full max-h-full rounded-lg shadow-md">
         </div>
       </div>
 
       <!-- right: controls & chart -->
-      <div class="col-span-12 lg:col-span-4 flex flex-col gap-4">
-        <div class="card p-4">
-          <h3 class="font-medium mb-2">Pengaturan ROI</h3>
-          <label class="block text-sm text-gray-600 dark:text-gray-400">Mode ROI</label>
-          <select id="roiMode" class="mt-1 w-full border dark:border-gray-600 rounded px-2 py-1 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200">
+      <div class="lg:col-span-4 flex flex-col gap-6">
+        <div class="card p-6">
+          <h3 class="font-semibold mb-4 text-gray-900 dark:text-white flex items-center gap-2">
+            <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 100 4m0-4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 100 4m0-4v2m0-6V4"></path>
+            </svg>
+            Pengaturan ROI
+          </h3>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Mode ROI</label>
+          <select id="roiMode" class="mt-1 w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
             <option value="auto">Auto (center horizontal band)</option>
             <option value="full">Seluruh gambar</option>
           </select>
 
-          <label class="block text-sm text-gray-600 dark:text-gray-400 mt-3">Tinggi band (auto)</label>
-          <input id="bandPercent" type="range" min="10" max="80" value="30" class="w-full mt-2">
-          <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">Band height: <span id="bandLabel">30</span>% dari tinggi gambar (center)</div>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mt-4 mb-2">Tinggi band (auto)</label>
+          <input id="bandPercent" type="range" min="10" max="80" value="30" class="w-full mt-2 accent-indigo-600">
+          <div class="text-sm text-gray-600 dark:text-gray-400 mt-2">Band height: <span id="bandLabel" class="font-semibold">30</span>% dari tinggi gambar (center)</div>
         </div>
 
-        <div class="card p-4">
-          <h3 class="font-medium mb-2">Grafik Intensitas</h3>
-          <div class="relative h-64">
+        <div class="card p-6">
+          <h3 class="font-semibold mb-4 text-gray-900 dark:text-white flex items-center gap-2">
+            <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+            </svg>
+            Grafik Intensitas
+          </h3>
+          <div class="relative h-72">
             <canvas id="chart"></canvas>
           </div>
         </div>
-
-
+      </div>
     </div>
   </div>
 
