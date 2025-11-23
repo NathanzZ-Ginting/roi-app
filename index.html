@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en" class="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Analisis Intensitas Cahaya — Tailwind + JS</title>
+
+  <!-- Tailwind CDN (quick prototype) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js for plotting -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <meta name="description" content="Analisis intensitas cahaya dari gambar — Tailwind + vanilla JS" />
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111827">
+  <style>
+    /* small helpers to keep canvas responsive */
+    #previewImage { max-height: 420px; object-fit: contain; }
+    .card { background: white; border-radius: .5rem; box-shadow: 0 6px 18px rgba(0,0,0,0.08);}
+    .dark .card { background: #1f2937; box-shadow: 0 6px 18px rgba(0,0,0,0.3); }
+  </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200 min-h-screen flex items-start justify-center py-12">
+  <div class="w-full max-w-5xl px-4">
+    <div class="text-center mb-8">
+      <h1 class="text-2xl font-bold">Aplikasi Analisis Intensitas Cahaya</h1>
+      <p class="text-sm text-gray-500 mt-1">Analisis gambar dan plot intensitas</p>
+    </div>
+
+    <div class="grid grid-cols-12 gap-6">
+      <!-- left: preview -->
+      <div class="col-span-12 lg:col-span-8 card p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-3">
+            <label class="bg-indigo-600 text-white px-4 py-2 rounded cursor-pointer hover:opacity-95">
+              Upload Gambar
+              <input id="fileInput" type="file" accept="image/*" class="hidden">
+            </label>
+
+            <button id="btnAnalyze" class="bg-green-500 text-white px-4 py-2 rounded hover:opacity-95">Analisis Gambar</button>
+            <button id="btnCSV" class="bg-yellow-500 text-white px-4 py-2 rounded hover:opacity-95">Download Grafik</button>
+            <button id="btnReset" class="bg-gray-200 text-gray-800 px-4 py-2 rounded">Reset</button>
+            <select id="themeSelect" class="bg-purple-500 text-white px-4 py-2 rounded hover:opacity-95">
+              <option value="light">Mode Terang</option>
+              <option value="dark">Mode Gelap</option>
+            </select>
+          </div>
+
+          
+        </div>
+
+        <div class="border rounded p-2 flex items-center justify-center" style="height:440px;">
+          <!-- image preview (default sample image path included) -->
+          <img id="previewImage" src="/mnt/data/a.png" alt="preview" class="max-w-full max-h-full">
+        </div>
+      </div>
+
+      <!-- right: controls & chart -->
+      <div class="col-span-12 lg:col-span-4 flex flex-col gap-4">
+        <div class="card p-4">
+          <h3 class="font-medium mb-2">Pengaturan ROI</h3>
+          <label class="block text-sm text-gray-600 dark:text-gray-400">Mode ROI</label>
+          <select id="roiMode" class="mt-1 w-full border dark:border-gray-600 rounded px-2 py-1 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200">
+            <option value="auto">Auto (center horizontal band)</option>
+            <option value="full">Seluruh gambar</option>
+          </select>
+
+          <label class="block text-sm text-gray-600 dark:text-gray-400 mt-3">Tinggi band (auto)</label>
+          <input id="bandPercent" type="range" min="10" max="80" value="30" class="w-full mt-2">
+          <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">Band height: <span id="bandLabel">30</span>% dari tinggi gambar (center)</div>
+        </div>
+
+        <div class="card p-4">
+          <h3 class="font-medium mb-2">Grafik Intensitas</h3>
+          <div class="relative h-64">
+            <canvas id="chart"></canvas>
+          </div>
+        </div>
+
+
+    </div>
+  </div>
+
+  <!-- hidden canvas for pixel reading -->
+  <canvas id="workCanvas" width="800" height="600" class="hidden"></canvas>
+
+  <script>
+    // Simple app logic
+    const fileInput = document.getElementById('fileInput');
+    const previewImage = document.getElementById('previewImage');
+    const btnAnalyze = document.getElementById('btnAnalyze');
+    const btnCSV = document.getElementById('btnCSV');
+    const btnReset = document.getElementById('btnReset');
+    const roiMode = document.getElementById('roiMode');
+    const bandPercent = document.getElementById('bandPercent');
+    const bandLabel = document.getElementById('bandLabel');
+    const themeSelect = document.getElementById('themeSelect');
+
+    const workCanvas = document.getElementById('workCanvas');
+    const wctx = workCanvas.getContext('2d');
+
+    let currentImage = null;
+    let lastProfile = null;
+
+    // Chart.js setup
+    const ctx = document.getElementById('chart').getContext('2d');
+    const lineChart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: [], datasets: [{ label: 'Intensitas (luminance)', data: [], borderWidth: 1, pointRadius: 0 }] },
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { display: true, ticks: { autoSkip: true, maxTicksLimit: 10 } }, y: { display: true } } }
+    });
+
+    bandPercent.addEventListener('input', () => bandLabel.textContent = bandPercent.value);
+
+    fileInput.addEventListener('change', e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const url = URL.createObjectURL(f);
+      previewImage.src = url;
+      previewImage.onload = () => {
+        URL.revokeObjectURL(url);
+        currentImage = previewImage;
+      }
+    });
+
+    btnReset.addEventListener('click', () => {
+      previewImage.src = '/mnt/data/a.png';
+      currentImage = previewImage;
+      lastProfile = null;
+      updateChart([], []);
+    });
+
+    btnAnalyze.addEventListener('click', () => {
+      if (!previewImage.src) return alert('Upload gambar dulu!');
+      analyzeImage(previewImage);
+    });
+
+    btnCSV.addEventListener('click', () => {
+      if (!lastProfile) return alert('Belum ada data analisis. Tekan Analisis Gambar dulu.');
+      downloadChartImage();
+    });
+
+    function analyzeImage(imgEl) {
+      // draw into workCanvas at natural size (but we limit to 1200px width to protect memory)
+      const maxW = 1200;
+      const scale = Math.min(1, maxW / imgEl.naturalWidth || 1);
+      const iw = Math.max(1, Math.floor(imgEl.naturalWidth * scale));
+      const ih = Math.max(1, Math.floor(imgEl.naturalHeight * scale));
+      workCanvas.width = iw;
+      workCanvas.height = ih;
+      wctx.clearRect(0,0,iw,ih);
+      wctx.drawImage(imgEl, 0, 0, iw, ih);
+
+      // choose ROI
+      let sx = 0, sy = 0, sw = iw, sh = ih;
+      if (roiMode.value === 'auto') {
+        const bandH = Math.max(2, Math.floor(ih * (parseInt(bandPercent.value)/100)));
+        sy = Math.floor((ih - bandH)/2);
+        sh = bandH;
+      }
+
+      const imgData = wctx.getImageData(sx, sy, sw, sh);
+      const {data, width, height} = imgData;
+
+      // compute luminance profile (average per column)
+      const profile = new Float32Array(width);
+      for (let x = 0; x < width; x++) {
+        let sum = 0;
+        for (let y = 0; y < height; y++) {
+          const i = (y * width + x) * 4;
+          const r = data[i], g = data[i+1], b = data[i+2];
+          // luminance (Rec. 601)
+          const lum = 0.299*r + 0.587*g + 0.114*b;
+          sum += lum;
+        }
+        profile[x] = sum / height;
+      }
+
+      // downsample for plotting if too wide
+      let labels = Array.from({length: profile.length}, (_,i)=>i);
+      let values = Array.from(profile);
+      const maxPoints = 600;
+      if (values.length > maxPoints) {
+        const factor = Math.ceil(values.length / maxPoints);
+        const small = [];
+        const labs = [];
+        for (let i = 0; i < values.length; i += factor) {
+          let s = 0, c = 0;
+          for (let j = i; j < Math.min(i+factor, values.length); j++) { s += values[j]; c++; }
+          small.push(s / c);
+          labs.push(i);
+        }
+        values = small; labels = labs;
+      }
+
+      lastProfile = {labels, values};
+      updateChart(labels, values);
+    }
+
+    function updateChart(labels, values) {
+      lineChart.data.labels = labels;
+      lineChart.data.datasets[0].data = values;
+      lineChart.update();
+    }
+
+    function downloadChartImage() {
+      const imageUrl = lineChart.toBase64Image();
+      const a = document.createElement('a');
+      a.href = imageUrl;
+      a.download = 'grafik_intensitas.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    // register service worker if available (basic)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('service-worker.js').catch(()=>{});
+    }
+
+    // Load theme preference
+    const savedTheme = localStorage.getItem('theme') || 'light';
+    document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+    themeSelect.value = savedTheme;
+
+    themeSelect.addEventListener('change', () => {
+      const selectedTheme = themeSelect.value;
+      const isDark = selectedTheme === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      localStorage.setItem('theme', selectedTheme);
+    });
+
+  </script>
+</body>
+</html>
